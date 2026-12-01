@@ -52,7 +52,11 @@ export async function POST(req: NextRequest) {
       merged.completed_at = new Date().toISOString();
     }
 
-    await supabase.from("progress").upsert(merged, { onConflict: "user_id,module_id" });
+    const { error: upsertError } = await supabase.from("progress").upsert(merged, { onConflict: "user_id,module_id" });
+    if (upsertError) {
+      console.error("Progress upsert failed:", upsertError);
+      return NextResponse.json({ error: upsertError.message }, { status: 500 });
+    }
 
     // Update total_points on profile
     const { data: allProgress } = await supabase

@@ -20,6 +20,7 @@ export default function QuizEngine({ module, quiz, userId }: Props) {
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   if (!quiz || quiz.questions.length === 0) {
     return (
@@ -61,7 +62,7 @@ export default function QuizEngine({ module, quiz, userId }: Props) {
     const score = Math.round((correct / questions.length) * 100);
 
     setSaving(true);
-    await fetch("/api/progress", {
+    const res = await fetch("/api/progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -74,6 +75,7 @@ export default function QuizEngine({ module, quiz, userId }: Props) {
       }),
     });
     setSaving(false);
+    setSaveError(!res.ok);
     router.refresh();
   }
 
@@ -93,6 +95,11 @@ export default function QuizEngine({ module, quiz, userId }: Props) {
           <p className="text-4xl font-black mt-2 text-brand-900">{score}%</p>
           <p className="text-slate-600 mt-1">{correct} נכון מתוך {questions.length} שאלות</p>
           {saving && <p className="text-sm text-slate-400 mt-2">שומר ציון...</p>}
+          {saveError && (
+            <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2 mt-3">
+              שגיאה בשמירת הציון — נסה לרענן ולבדוק שהוא נשמר, או פנה למנהל הקורס.
+            </p>
+          )}
         </div>
 
         {/* Review */}
