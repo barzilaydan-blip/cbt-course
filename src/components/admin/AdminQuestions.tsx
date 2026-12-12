@@ -17,7 +17,7 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
   const [expanded, setExpanded] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
-  const [emailNotice, setEmailNotice] = useState<{ name: string; sent: boolean; error: string | null } | null>(null);
+  const [justAnswered, setJustAnswered] = useState<Record<string, { sent: boolean; error: string | null }>>({});
   const [filter, setFilter] = useState<"all" | "pending" | "answered">("pending");
   const [groupFilter, setGroupFilter] = useState<string | null>(lockedGroupId ?? initialGroupId ?? null);
 
@@ -49,19 +49,22 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
     });
     if (res.ok) {
       const data = await res.json().catch(() => null);
-      setQuestions(prev => prev.map(item =>
-        item.id === q.id
-          ? { ...item, status: "answered", admin_reply: reply || item.admin_reply, answered_at: new Date().toISOString() }
-          : item
-      ));
+      const error: string | null = data?.emailError ?? null;
       setExpanded(null);
-      if (data && (data.emailSent || data.emailError)) {
-        setEmailNotice({
-          name: q.profiles?.name || q.profiles?.email || "הסטודנט/ית",
-          sent: !!data.emailSent,
-          error: data.emailError ?? null,
+      setJustAnswered(prev => ({ ...prev, [q.id]: { sent: !!data?.emailSent, error } }));
+      // Keep the row in place briefly so the confirmation is seen before it moves to "answered"
+      setTimeout(() => {
+        setQuestions(prev => prev.map(item =>
+          item.id === q.id
+            ? { ...item, status: "answered", admin_reply: reply || item.admin_reply, answered_at: new Date().toISOString() }
+            : item
+        ));
+        setJustAnswered(prev => {
+          const next = { ...prev };
+          delete next[q.id];
+          return next;
         });
-      }
+      }, error ? 6000 : 1800);
     }
     setSaving(null);
   }
@@ -111,19 +114,6 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
         ))}
       </div>
 
-      {emailNotice && (
-        <div className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm border ${
-          emailNotice.sent ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"
-        }`}>
-          <span>
-            {emailNotice.sent
-              ? `התשובה נשמרה ונשלח מייל ל${emailNotice.name}. השאלה עברה ללשונית "נענו".`
-              : `התשובה נשמרה, אבל המייל ל${emailNotice.name} לא נשלח: ${emailNotice.error}`}
-          </span>
-          <button onClick={() => setEmailNotice(null)} className="shrink-0 text-xs font-semibold underline">סגור</button>
-        </div>
-      )}
-
       {filtered.length === 0 && (
         <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
           {filter === "pending" ? "אין שאלות ממתינות" : "אין שאלות"}
@@ -167,6 +157,16 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
                     </span>
                   )}
                   <span className="text-xs text-slate-400">{formatTime(q.created_at)}</span>
+                  {justAnswered[q.id] && (
+                    justAnswered[q.id].error ? (
+                      <span className="text-xs font-semibold text-red-600">נענה, אבל המייל לא נשלח: {justAnswered[q.id].error}</span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs font-semibold text-green-600">
+                        <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                        {justAnswered[q.id].sent ? "נשלח" : "נענה"}
+                      </span>
+                    )
+                  )}
                 </div>
                 <p className="text-sm text-slate-700 line-clamp-2 leading-relaxed">{q.content}</p>
                 {q.admin_reply && !isExpanded && (
