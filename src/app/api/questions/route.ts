@@ -99,27 +99,44 @@ export async function PATCH(req: NextRequest) {
   const { error } = await service.from("questions").update(update).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  let emailSent = false;
+  let emailError: string | null = null;
+
   const becameAnswered = status === "answered" && existing?.status !== "answered";
-  if (becameAnswered && existing?.user_id && GOOGLE_SCRIPT_URL) {
-    const { data: studentProfile } = await service.from("profiles").select("name, email").eq("id", existing.user_id).single();
-    if (studentProfile?.email) {
-      const questionSnippet = (existing.content ?? "").slice(0, 100);
-      fetch(GOOGLE_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "lecturer_reply",
-          to: studentProfile.email,
-          name: studentProfile.name || "",
-          questionSnippet,
-          appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-        }),
-      })
-        .then((r) => r.json())
-        .then((d) => { if (!d.success) console.error("lecturer_reply email failed:", d.error); })
-        .catch((e) => console.error("lecturer_reply email error:", e));
+  if (becameAnswered && existing?.user_id) {
+    if (!GOOGLE_SCRIPT_URL) {
+      emailError = "GOOGLE_SCRIPT_URL is not configured on the server";
+    } else {
+      const { data: studentProfile } = await service.from("profiles").select("name, email").eq("id", existing.user_id).single();
+      if (!studentProfile?.email) {
+        emailError = "Student has no email on file";
+      } else {
+        try {
+          const questionSnippet = (existing.content ?? "").slice(0, 100);
+          const res = await fetch(GOOGLE_SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "lecturer_reply",
+              to: studentProfile.email,
+              name: studentProfile.name || "",
+              questionSnippet,
+              appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+            }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            emailSent = true;
+          } else {
+            emailError = data.error || "unknown error";
+          }
+        } catch (e) {
+          emailError = e instanceof Error ? e.message : "unknown error";
+        }
+      }
     }
+    if (emailError) console.error("lecturer_reply email failed:", emailError);
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, emailSent, emailError });
 }

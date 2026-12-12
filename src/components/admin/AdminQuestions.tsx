@@ -17,6 +17,7 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
   const [expanded, setExpanded] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
+  const [emailNotice, setEmailNotice] = useState<Record<string, { sent: boolean; error: string | null }>>({});
   const [filter, setFilter] = useState<"all" | "pending" | "answered">("pending");
   const [groupFilter, setGroupFilter] = useState<string | null>(lockedGroupId ?? initialGroupId ?? null);
 
@@ -47,12 +48,21 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
       }),
     });
     if (res.ok) {
+      const data = await res.json().catch(() => null);
       setQuestions(prev => prev.map(item =>
         item.id === q.id
           ? { ...item, status: "answered", admin_reply: reply || item.admin_reply, answered_at: new Date().toISOString() }
           : item
       ));
       setExpanded(null);
+      if (data && (data.emailSent || data.emailError)) {
+        setEmailNotice(prev => ({ ...prev, [q.id]: { sent: !!data.emailSent, error: data.emailError ?? null } }));
+        setTimeout(() => setEmailNotice(prev => {
+          const next = { ...prev };
+          delete next[q.id];
+          return next;
+        }), 6000);
+      }
     }
     setSaving(null);
   }
@@ -149,6 +159,13 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
                 <p className="text-sm text-slate-700 line-clamp-2 leading-relaxed">{q.content}</p>
                 {q.admin_reply && !isExpanded && (
                   <p className="text-xs text-green-600 mt-1 line-clamp-1">↩ {q.admin_reply}</p>
+                )}
+                {emailNotice[q.id] && (
+                  emailNotice[q.id].sent ? (
+                    <p className="text-xs text-green-600 mt-1">נשלח מייל לסטודנט/ית על התשובה</p>
+                  ) : (
+                    <p className="text-xs text-red-600 mt-1">לא נשלח מייל: {emailNotice[q.id].error}</p>
+                  )
                 )}
               </div>
 
