@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
+const GOOGLE_SCRIPT_URL = process.env.GOOGLE_SCRIPT_URL || "";
+
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -81,6 +83,8 @@ export async function PATCH(req: NextRequest) {
   const { id, admin_reply, status } = await req.json();
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
+  const { data: existing } = await service.from("questions").select("status, user_id, content").eq("id", id).single();
+
   const update: Record<string, unknown> = {};
   if (admin_reply !== undefined) update.admin_reply = admin_reply;
   if (status === "answered") {
@@ -94,5 +98,28 @@ export async function PATCH(req: NextRequest) {
 
   const { error } = await service.from("questions").update(update).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  const becameAnswered = status === "answered" && existing?.status !== "answered";
+  if (becameAnswered && existing?.user_id && GOOGLE_SCRIPT_URL) {
+    const { data: studentProfile } = await service.from("profiles").select("name, email").eq("id", existing.user_id).single();
+    if (studentProfile?.email) {
+      const questionSnippet = (existing.content ?? "").slice(0, 100);
+      fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "lecturer_reply",
+          to: studentProfile.email,
+          name: studentProfile.name || "",
+          questionSnippet,
+          appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+        }),
+      })
+        .then((r) => r.json())
+        .then((d) => { if (!d.success) console.error("lecturer_reply email failed:", d.error); })
+        .catch((e) => console.error("lecturer_reply email error:", e));
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }

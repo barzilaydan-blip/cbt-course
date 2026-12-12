@@ -26,13 +26,16 @@ function toEmbedUrl(url: string): string | null {
 export default function AdminGroupRecordings({ groupId, modules, existing }: Props) {
   const supabase = createClient();
   const [values, setValues] = useState<Record<string, string>>(existing);
+  const [baseline, setBaseline] = useState<Record<string, string>>(existing);
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [notifiedCount, setNotifiedCount] = useState<Record<string, number>>({});
   const [previewing, setPreviewing] = useState<string | null>(null);
 
   async function save(moduleId: string) {
     setSaving(moduleId);
     const url = toEmbedUrl((values[moduleId] ?? "").trim());
+    const isNewUpload = !baseline[moduleId] && !!url;
     if (url) {
       await supabase.from("group_module_videos").upsert(
         { group_id: groupId, module_id: moduleId, video_url: url },
@@ -41,9 +44,29 @@ export default function AdminGroupRecordings({ groupId, modules, existing }: Pro
     } else {
       await supabase.from("group_module_videos").delete().eq("group_id", groupId).eq("module_id", moduleId);
     }
+    setBaseline((prev) => ({ ...prev, [moduleId]: url ?? "" }));
     setSaving(null);
     setSaved(moduleId);
     setTimeout(() => setSaved(null), 2000);
+
+    if (isNewUpload) {
+      fetch("/api/admin/notify-recording", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupId, moduleId }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (typeof d.sent !== "number") return;
+          setNotifiedCount((prev) => ({ ...prev, [moduleId]: d.sent }));
+          setTimeout(() => setNotifiedCount((prev) => {
+            const next = { ...prev };
+            delete next[moduleId];
+            return next;
+          }), 5000);
+        })
+        .catch(() => {});
+    }
   }
 
   return (
@@ -89,6 +112,9 @@ export default function AdminGroupRecordings({ groupId, modules, existing }: Pro
                 {saving === mod.id ? "שומר..." : saved === mod.id ? "נשמר" : "שמור"}
               </button>
             </div>
+            {notifiedCount[mod.id] !== undefined && (
+              <p className="text-xs text-green-600">נשלחה הודעה ל-{notifiedCount[mod.id]} סטודנטים שהסרטון עלה</p>
+            )}
 
             {previewing === mod.id && (() => {
               const embed = toEmbedUrl((values[mod.id] ?? "").trim());
