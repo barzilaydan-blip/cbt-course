@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CheckCircle, Clock, ChevronDown, ChevronUp, Send } from "lucide-react";
+import { Archive, CheckCircle, Clock, ChevronDown, ChevronUp, Send } from "lucide-react";
 import AdminGroupFilter from "./AdminGroupFilter";
 import type { Question } from "@/types";
 
@@ -18,7 +18,7 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [justAnswered, setJustAnswered] = useState<Record<string, { sent: boolean; error: string | null }>>({});
-  const [filter, setFilter] = useState<"all" | "pending" | "answered">("pending");
+  const [filter, setFilter] = useState<"all" | "pending" | "answered" | "dismissed">("pending");
   const [groupFilter, setGroupFilter] = useState<string | null>(lockedGroupId ?? initialGroupId ?? null);
 
   const groupMap = new Map(groups.map(g => [g.id, g.name]));
@@ -69,8 +69,7 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
     setSaving(null);
   }
 
-  async function toggleStatus(q: Question) {
-    const newStatus = q.status === "answered" ? "pending" : "answered";
+  async function setStatus(q: Question, newStatus: "pending" | "dismissed") {
     const res = await fetch("/api/questions", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -80,6 +79,10 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
       setQuestions(prev => prev.map(item =>
         item.id === q.id ? { ...item, status: newStatus } : item
       ));
+      setExpanded(null);
+    } else {
+      const data = await res.json().catch(() => null);
+      alert(`העדכון נכשל: ${data?.error ?? res.statusText}`);
     }
   }
 
@@ -98,7 +101,7 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
       <div className="flex-1 min-w-0 space-y-4">
       {/* Filter tabs */}
       <div className="flex items-center gap-2">
-        {(["pending", "answered", "all"] as const).map(f => (
+        {(["pending", "answered", "dismissed", "all"] as const).map(f => (
           <button
             key={f}
             onClick={() => setFilter(f)}
@@ -109,14 +112,14 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
             }`}
           >
             {f === "pending" ? `ממתינות${pendingCount > 0 ? ` (${pendingCount})` : ""}` :
-             f === "answered" ? "נענו" : "הכל"}
+             f === "answered" ? "נענו" : f === "dismissed" ? "בארכיון" : "הכל"}
           </button>
         ))}
       </div>
 
       {filtered.length === 0 && (
         <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
-          {filter === "pending" ? "אין שאלות ממתינות" : "אין שאלות"}
+          {filter === "pending" ? "אין שאלות ממתינות" : filter === "dismissed" ? "אין שאלות בארכיון" : "אין שאלות"}
         </div>
       )}
 
@@ -137,6 +140,8 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
               <div className="shrink-0 mt-0.5">
                 {q.status === "answered"
                   ? <CheckCircle className="w-5 h-5 text-green-500" />
+                  : q.status === "dismissed"
+                  ? <Archive className="w-5 h-5 text-slate-400" />
                   : <Clock className="w-5 h-5 text-amber-400" />
                 }
               </div>
@@ -211,9 +216,18 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
                     <Send className="w-4 h-4 scale-x-[-1]" />
                     {saving === q.id ? "שומר..." : "סמן כנענה"}
                   </button>
-                  {q.status === "answered" && (
+                  {q.status === "pending" ? (
                     <button
-                      onClick={() => toggleStatus(q)}
+                      onClick={() => setStatus(q, "dismissed")}
+                      title="הסטודנט/ית לא יקבל/תקבל מייל, והשאלה לא תיספר בממתינות"
+                      className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 border border-slate-200 hover:border-slate-400 px-3 py-2.5 rounded-xl transition-colors"
+                    >
+                      <Archive className="w-4 h-4" aria-hidden="true" />
+                      סגור בלי מענה
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setStatus(q, "pending")}
                       className="text-sm text-slate-500 hover:text-amber-600 border border-slate-200 hover:border-amber-300 px-3 py-2.5 rounded-xl transition-colors"
                     >
                       החזר לממתינות

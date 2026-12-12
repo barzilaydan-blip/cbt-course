@@ -222,7 +222,7 @@ export interface PracticeSession {
 }
 
 export type QuestionType = "technical" | "professional";
-export type QuestionStatus = "pending" | "answered";
+export type QuestionStatus = "pending" | "answered" | "dismissed";
 
 export interface Question {
   id: string;

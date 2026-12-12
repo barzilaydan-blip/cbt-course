@@ -91,8 +91,8 @@ export async function PATCH(req: NextRequest) {
     update.status = "answered";
     update.answered_at = new Date().toISOString();
   }
-  if (status === "pending") {
-    update.status = "pending";
+  if (status === "pending" || status === "dismissed") {
+    update.status = status;
     update.answered_at = null;
   }
 

@@ -356,6 +356,8 @@ export default function AskLecturerButton({ userId, groupId }: Props) {
                               <div className="mr-auto flex items-center gap-1">
                                 {isAnswered
                                   ? <><CheckCircle className="w-3.5 h-3.5 text-green-500" /><span className="text-xs text-green-600 font-semibold">נענה</span></>
+                                  : q.status === "dismissed"
+                                  ? <span className="text-xs text-slate-500 font-semibold">נסגר</span>
                                   : <><Clock className="w-3.5 h-3.5 text-amber-400" /><span className="text-xs text-amber-600 font-semibold">ממתין</span></>
                                 }
                               </div>

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, LayoutDashboard, FileText, LogOut, Settings, FolderOpen, MessageCircle } from "lucide-react";
@@ -28,6 +29,25 @@ export default function Navbar({ profile }: NavbarProps) {
   const supabase = createClient();
   const isAdmin = profile?.role === "admin";
   const adminActive = isActive(pathname, "/admin");
+  const [pendingQuestions, setPendingQuestions] = useState(0);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/admin/pending-count")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && typeof d.questions === "number") setPendingQuestions(d.questions); })
+      .catch(() => {});
+  }, [isAdmin, pathname]);
+
+  const pendingBadge = pendingQuestions > 0 && (
+    <span
+      className="bg-amber-500 text-white text-[11px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center"
+      aria-label={`${pendingQuestions} שאלות ממתינות למענה`}
+      title={`${pendingQuestions} שאלות ממתינות למענה`}
+    >
+      {pendingQuestions}
+    </span>
+  );
 
   async function handleSignOut() {
     await supabase.auth.signOut();
@@ -77,6 +97,7 @@ export default function Navbar({ profile }: NavbarProps) {
                 >
                   <Settings className="w-4 h-4" aria-hidden="true" />
                   ניהול
+                  {pendingBadge}
                 </Link>
               )}
             </nav>
@@ -98,11 +119,12 @@ export default function Navbar({ profile }: NavbarProps) {
                   href="/admin"
                   aria-label="פאנל ניהול"
                   className={cn(
-                    "md:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg transition-colors",
+                    "md:hidden relative inline-flex items-center justify-center w-11 h-11 rounded-lg transition-colors",
                     adminActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
                   )}
                 >
                   <Settings className="w-5 h-5" aria-hidden="true" />
+                  {pendingBadge && <span className="absolute top-0.5 end-0.5">{pendingBadge}</span>}
                 </Link>
               )}
               <button
