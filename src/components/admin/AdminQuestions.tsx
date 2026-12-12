@@ -71,7 +71,9 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
     }
   }
 
-  const pendingCount = questions.filter(q => q.status === "pending").length;
+  const pendingCount = questions.filter(q =>
+    q.status === "pending" && (groupFilter === null ? true : q.profiles?.group_id === groupFilter)
+  ).length;
   const pendingByGroup = (groupId: string | null) =>
     questions.filter(q => q.status === "pending" && (groupId === null || q.profiles?.group_id === groupId)).length;
 
@@ -167,12 +169,12 @@ export default function AdminQuestions({ initialQuestions, groups, initialGroupI
                 {/* Reply */}
                 <div>
                   <label className="text-xs font-semibold text-slate-600 mb-1.5 block">
-                    תשובה למרצה (לא נראית לסטודנט כרגע — לשימוש פנימי)
+                    תשובתך לסטודנט/ית — תוצג לו/לה ב"שאל את המרצה" ברגע שתסמן/י "נענה"
                   </label>
                   <textarea
                     value={replies[q.id] ?? q.admin_reply ?? ""}
                     onChange={e => setReplies(prev => ({ ...prev, [q.id]: e.target.value }))}
-                    placeholder="כתוב הערות פנימיות או תשובה..."
+                    placeholder="כתוב כאן את התשובה שהסטודנט/ית יראה..."
                     rows={3}
                     className="w-full border border-slate-300 rounded-xl px-4 py-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white"
                   />
